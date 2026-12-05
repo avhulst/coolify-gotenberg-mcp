@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "gotenberg": {
+      "type": "http",
+      "url": "https://<domain>/mcp",
+      "headers": {
+        "Authorization": "Bearer ${GOTENBERG_MCP_TOKEN}"
+      }
+    }
+  }
+}

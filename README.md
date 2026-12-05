@@ -146,6 +146,36 @@ In stdio mode there is no HTTP server, so `download_url` is empty; instead every
 
 Quit Claude Desktop completely and restart it after changes.
 
+### Claude Code
+
+Template: [`clients/claude-code.mcp.json`](clients/claude-code.mcp.json) → copy to `.mcp.json` in your project root (shared with the team via Git) or merge into an existing one.
+
+```json
+{
+  "mcpServers": {
+    "gotenberg": {
+      "type": "http",
+      "url": "https://<domain>/mcp",
+      "headers": {
+        "Authorization": "Bearer ${GOTENBERG_MCP_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+The token is not stored in the file; Claude Code expands `${GOTENBERG_MCP_TOKEN}` from the environment, so `.mcp.json` can be committed safely:
+
+```bash
+export GOTENBERG_MCP_TOKEN='<SERVICE_PASSWORD_64_MCPTOKEN>'
+```
+
+Alternatively via the CLI: `claude mcp add --transport http gotenberg https://<domain>/mcp --header "Authorization: Bearer $GOTENBERG_MCP_TOKEN"` (add `--scope project` to write `.mcp.json`; note that the CLI stores the expanded token value).
+
+**Without a token (OAuth):** omit `headers`, then run `/mcp` in Claude Code → *Authenticate*. The server's login page opens in the browser; enter `SERVICE_PASSWORD_OAUTH` there.
+
+Check the connection with `claude mcp list` or `/mcp`. On first start Claude Code asks once whether to trust the servers from `.mcp.json`.
+
 ### Mistral Vibe
 
 Template: [`clients/vibe-config.toml`](clients/vibe-config.toml) → copy the blocks to `./.vibe/config.toml` (project) or `~/.vibe/config.toml` (global).
