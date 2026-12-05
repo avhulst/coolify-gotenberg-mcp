@@ -19,7 +19,7 @@ Deployable via **Coolify v4** (Docker Compose build pack), usable with **Claude 
 | `html_to_pdf` | `/forms/chromium/convert/html` | HTML → PDF (sent as `index.html`) |
 | `markdown_to_pdf` | `/forms/chromium/convert/markdown` | Markdown → PDF (wrapper with `{{ toHTML "content.md" }}`, table styling) |
 | `office_to_pdf` | `/forms/libreoffice/convert` | docx/xlsx/pptx/odt/… → PDF, optionally `PDF/A-1b`/`PDF/A-2b`/`PDF/A-3b` |
-| `merge_pdfs` | `/forms/pdfengines/merge` | Merge several PDFs in a fixed order |
+| `merge_pdfs` | `/forms/pdf/merge` | Merge several PDFs in a fixed order (signatures of signed PDFs are dropped) |
 
 Chromium options: `paper` (A4/A3/A5/Letter/Legal), `landscape`, `margin_cm`, `print_background`, `wait_delay` (`""` or e.g. `"2s"`).
 
@@ -67,7 +67,7 @@ Further values (`FILE_TTL_HOURS`, `MCP_LOG_LEVEL`, `ALLOWED_HOSTS`, `GOTENBERG_U
 2. In Coolify, set `GOTENBERG_URL` (e.g. `https://gotenberg.example.com`), plus `GOTENBERG_USERNAME` and `GOTENBERG_PASSWORD` for basic auth.
 3. Redeploy. Check the connection with the `health` tool.
 
-The SSRF deny lists (see *Security*) then have to be set on the external instance.
+The external instance must run **Gotenberg 9** (routes and fields changed against 8). The SSRF deny lists and `--chromium-deny-private-ips`/`--libreoffice-deny-private-ips` (see *Security*) then have to be set on the external instance.
 
 ## Running locally without Coolify
 
@@ -249,8 +249,8 @@ Check in Vibe: `/mcp gotenberg_local` (or `/mcp gotenberg`) lists the six tools.
 - **SSRF**: `url_to_pdf` lets Gotenberg's Chromium load arbitrary URLs, `input_url` lets the MCP server download files. Both can be abused to reach internal services (cloud metadata `169.254.169.254`, the Docker network, admin UIs).
   - The MCP server resolves the host and blocks every non-public address (loopback, private, link-local, CGNAT, reserved, multicast), also on every redirect hop of `input_url`. The connection goes directly to the checked IP (Host header and TLS certificate check still use the hostname), so DNS rebinding between check and fetch does not work. URLs with credentials (`user:pass@`) are rejected.
   - `merge_pdfs` accepts at most 50 inputs and aborts as soon as their total exceeds `4 × MAX_INPUT_MB`.
-  - In addition, the bundled Gotenberg instance starts with `--chromium-deny-list` and `--libreoffice-deny-list`, which block `file:` (except Gotenberg's `/tmp`), `localhost`, private/link-local IP ranges, IPv6 literals and the service names `mcp`/`gotenberg`. This also applies to subresources and redirects *inside* Chromium.
-  - Residual risk for `url_to_pdf`: the MCP server checks the target URL, but Chromium in Gotenberg resolves the name again by itself and follows redirects. Hostnames that resolve to internal IPs there (DNS rebinding, a redirect to such a name) are not caught by the regex deny list. Run Gotenberg in a network without access to sensitive internal services. With an external Gotenberg instance, set the deny lists there.
+  - In addition, the bundled Gotenberg instance starts with `--chromium-deny-list` and `--libreoffice-deny-list`, which block `file:` (except Gotenberg's `/tmp`), `localhost`, private/link-local IP ranges, IPv6 literals and the service names `mcp`/`gotenberg`. This also applies to subresources and redirects *inside* Chromium. On top, `--chromium-deny-private-ips` and `--libreoffice-deny-private-ips` make Gotenberg resolve every host itself and refuse loopback, RFC1918, link-local and unique-local addresses, pinned against DNS rebinding.
+  - Residual risk for `url_to_pdf`: Chromium in Gotenberg resolves names again by itself and follows redirects. `--chromium-deny-private-ips` covers this for private ranges, but not for CGNAT (`100.64.0.0/10`) addresses reached via a hostname. Run Gotenberg in a network without access to sensitive internal services. With an external Gotenberg instance, set the flags and deny lists there.
 - **Path traversal**: `input_path` is confined to `/data/input` via `resolve()` + prefix check.
 - **Non-root**: The MCP container runs as `app` (UID 10001); `/data` belongs to this user.
 - `stdio`: stdout carries JSON-RPC only, logs go to stderr.

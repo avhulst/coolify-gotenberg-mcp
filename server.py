@@ -774,7 +774,7 @@ async def office_to_pdf(
         raise ToolError("Cannot determine file type: set source_filename with an extension, e.g. 'report.docx'")
     form = {"landscape": str(landscape).lower()}
     if pdfa:
-        form["pdfa"] = pdfa
+        form["nativePdfa"] = pdfa  # Gotenberg 9 renamed pdfa -> nativePdfa
     files = [("files", (src_name, content, "application/octet-stream"))]
     res = await _gotenberg_post("/forms/libreoffice/convert", form, files)
     out = _safe_filename(filename or Path(src_name).stem, "document", ".pdf")
@@ -834,7 +834,8 @@ async def merge_pdfs(
         if not s.startswith(b"%PDF"):
             raise ToolError(f"Input #{i + 1} is not a PDF")
     files = [("files", (f"{i:03d}_input.pdf", s, "application/pdf")) for i, s in enumerate(sources)]
-    res = await _gotenberg_post("/forms/pdfengines/merge", {}, files)
+    # Gotenberg 9 answers 400 for signed PDFs unless told to drop the signatures (v8 dropped them silently)
+    res = await _gotenberg_post("/forms/pdf/merge", {"dropSignatures": "true"}, files)
     return _store_result(res.content, _safe_filename(filename, "merged", ".pdf"), res.trace, return_base64)
 
 

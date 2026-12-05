@@ -19,7 +19,7 @@ Deploybar per **Coolify v4** (Docker-Compose-Buildpack), nutzbar mit **Claude De
 | `html_to_pdf` | `/forms/chromium/convert/html` | HTML → PDF (wird als `index.html` gesendet) |
 | `markdown_to_pdf` | `/forms/chromium/convert/markdown` | Markdown → PDF (Wrapper mit `{{ toHTML "content.md" }}`, Tabellen-Styling) |
 | `office_to_pdf` | `/forms/libreoffice/convert` | docx/xlsx/pptx/odt/… → PDF, optional `PDF/A-1b`/`PDF/A-2b`/`PDF/A-3b` |
-| `merge_pdfs` | `/forms/pdfengines/merge` | Mehrere PDFs in fester Reihenfolge zusammenführen |
+| `merge_pdfs` | `/forms/pdf/merge` | Mehrere PDFs in fester Reihenfolge zusammenführen (Signaturen signierter PDFs werden entfernt) |
 
 Chromium-Optionen: `paper` (A4/A3/A5/Letter/Legal), `landscape`, `margin_cm`, `print_background`, `wait_delay` (`""` oder z. B. `"2s"`).
 
@@ -67,7 +67,7 @@ Weitere Werte (`FILE_TTL_HOURS`, `MCP_LOG_LEVEL`, `ALLOWED_HOSTS`, `GOTENBERG_UR
 2. In Coolify `GOTENBERG_URL` setzen (z. B. `https://gotenberg.example.com`), bei Basic-Auth zusätzlich `GOTENBERG_USERNAME` und `GOTENBERG_PASSWORD`.
 3. Redeploy. Mit dem Tool `health` prüfen, ob die Verbindung steht.
 
-Die SSRF-Deny-Lists (siehe *Sicherheit*) müssen dann auf der externen Instanz gesetzt werden.
+Die externe Instanz muss **Gotenberg 9** sein (Routen und Felder haben sich gegenüber 8 geändert). Die SSRF-Deny-Lists und `--chromium-deny-private-ips`/`--libreoffice-deny-private-ips` (siehe *Sicherheit*) müssen dann auf der externen Instanz gesetzt werden.
 
 ## Lokaler Betrieb ohne Coolify
 
@@ -250,8 +250,8 @@ Prüfen in Vibe: `/mcp gotenberg_local` (bzw. `/mcp gotenberg`) listet die sechs
 - **SSRF**: `url_to_pdf` lässt Gotenbergs Chromium beliebige URLs laden, `input_url` lässt den MCP-Server Dateien herunterladen. Beides kann missbraucht werden, um interne Dienste (Cloud-Metadaten `169.254.169.254`, Docker-Netz, Admin-UIs) zu erreichen.
   - Der MCP-Server löst den Host auf und blockt alle nicht-öffentlichen Adressen (loopback, private, link-local, CGNAT, reserviert, multicast) – auch bei jedem Redirect-Hop von `input_url`. Die Verbindung geht direkt an die geprüfte IP (Host-Header und TLS-Zertifikatsprüfung weiter auf den Hostnamen), damit ein DNS-Rebinding zwischen Prüfung und Abruf nicht greift. URLs mit Zugangsdaten (`user:pass@`) werden abgelehnt.
   - `merge_pdfs` nimmt höchstens 50 Eingaben und bricht ab, sobald die Summe `4 × MAX_INPUT_MB` überschreitet.
-  - Zusätzlich startet die mitgelieferte Gotenberg-Instanz mit `--chromium-deny-list` und `--libreoffice-deny-list`, die `file:` (außer Gotenbergs `/tmp`), `localhost`, private/link-local IP-Bereiche, IPv6-Literale und die Service-Namen `mcp`/`gotenberg` sperren. Das wirkt auch für Unterressourcen und Redirects *innerhalb* von Chromium.
-  - Rest-Risiko bei `url_to_pdf`: Der MCP-Server prüft die Ziel-URL, aber Chromium in Gotenberg löst den Namen selbst noch einmal auf und folgt Redirects. Hostnamen, die dort auf interne IPs auflösen (DNS-Rebinding, Redirect auf einen solchen Namen), erfasst die Regex-Deny-List nicht. Gotenberg daher in einem Netz ohne Zugriff auf sensible interne Dienste betreiben. Bei einer externen Gotenberg-Instanz die Deny-Lists dort setzen.
+  - Zusätzlich startet die mitgelieferte Gotenberg-Instanz mit `--chromium-deny-list` und `--libreoffice-deny-list`, die `file:` (außer Gotenbergs `/tmp`), `localhost`, private/link-local IP-Bereiche, IPv6-Literale und die Service-Namen `mcp`/`gotenberg` sperren. Das wirkt auch für Unterressourcen und Redirects *innerhalb* von Chromium. Zusätzlich lassen `--chromium-deny-private-ips` und `--libreoffice-deny-private-ips` Gotenberg jeden Host selbst auflösen und Loopback-, RFC1918-, Link-local- und Unique-local-Adressen ablehnen, abgesichert gegen DNS-Rebinding.
+  - Rest-Risiko bei `url_to_pdf`: Chromium in Gotenberg löst Namen selbst noch einmal auf und folgt Redirects. `--chromium-deny-private-ips` deckt das für private Bereiche ab, aber nicht für CGNAT-Adressen (`100.64.0.0/10`), die über einen Hostnamen erreicht werden. Gotenberg daher in einem Netz ohne Zugriff auf sensible interne Dienste betreiben. Bei einer externen Gotenberg-Instanz die Flags und Deny-Lists dort setzen.
 - **Path Traversal**: `input_path` wird per `resolve()` + Prefix-Check auf `/data/input` begrenzt.
 - **Non-Root**: Der MCP-Container läuft als `app` (UID 10001), `/data` gehört diesem User.
 - `stdio`: stdout transportiert ausschließlich JSON-RPC, Logs gehen nach stderr.

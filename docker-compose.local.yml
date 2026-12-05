@@ -49,7 +49,7 @@ services:
     restart: unless-stopped
 
   gotenberg:
-    image: gotenberg/gotenberg:8
+    image: gotenberg/gotenberg:9.12.0
     environment:
       # Gotenberg reads LOG_LEVEL itself and only accepts lowercase error|warn|info|debug.
       # Set explicitly so a LOG_LEVEL injected by the platform cannot crash it.
@@ -58,6 +58,9 @@ services:
       - gotenberg
       - --api-timeout=120s
       - --chromium-deny-list=^file:(?!//\/tmp/).*|^https?://(localhost|127\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.|169\.254\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|0\.|\[|host\.docker\.internal|mcp[:/]|gotenberg[:/]).*
+      # resolve the host and refuse non-public IPs (DNS-rebinding safe); regex lists stay for CGNAT/file:/names
+      - --chromium-deny-private-ips=true
+      - --libreoffice-deny-private-ips=true
       - --libreoffice-deny-list=^file:.*|^https?://(localhost|127\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.|169\.254\.|0\.|\[|mcp[:/]|gotenberg[:/]).*
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:3000/health"]
